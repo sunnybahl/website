@@ -188,8 +188,17 @@ async def create_credential(service_name: str, service_type: ServiceType) -> Cre
     return credential
 
 async def expire_credential(credential: Credential):
-    """Mark a credential as expired"""
+    """Mark a credential as expired and revoke from Vault if needed"""
     credential.status = CredentialStatus.EXPIRED
+    
+    # Revoke from Vault if it's a Vault credential
+    if credential.vault_lease_id and credential.source == "vault":
+        try:
+            vault = await get_vault_client()
+            await vault.revoke_credential(credential.vault_lease_id)
+            logger.info(f"🗑️  Revoked Vault lease: {credential.vault_lease_id}")
+        except Exception as e:
+            logger.error(f"Failed to revoke Vault credential {credential.vault_lease_id}: {e}")
     
     # Update in database
     await db.credentials.update_one(
@@ -198,12 +207,16 @@ async def expire_credential(credential: Credential):
     )
     
     # Log the expiration
+    source_info = f" (Source: {credential.source})"
+    if credential.vault_lease_id:
+        source_info += f" [Lease: {credential.vault_lease_id[:8]}...]"
+    
     log_entry = CredentialLog(
         service_name=credential.service_name,
         service_type=credential.service_type,
         action="expired",
         username=credential.username,
-        message=f"Credential expired for {credential.service_name}"
+        message=f"Credential expired for {credential.service_name}{source_info}"
     )
     await db.credential_logs.insert_one(log_entry.dict())
 
