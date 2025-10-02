@@ -115,19 +115,62 @@ def generate_username(service_type: ServiceType) -> str:
     return f"{prefixes[service_type]}_{secrets.randbelow(9999):04d}"
 
 async def create_credential(service_name: str, service_type: ServiceType) -> Credential:
-    """Create a new credential"""
-    username = generate_username(service_type)
-    password = generate_password()
+    """Create a new credential using Vault or fallback"""
     
-    credential = Credential(
-        service_name=service_name,
-        service_type=service_type,
-        username=username,
-        password=password,
-        status=CredentialStatus.ACTIVE,
-        expires_at=datetime.now(timezone.utc).replace(microsecond=0) + 
-                   timedelta(seconds=10)
-    )
+    # Try to get dynamic credentials from Vault for database services
+    if service_type in [ServiceType.DATABASE_A, ServiceType.DATABASE_B]:
+        try:
+            vault = await get_vault_client()
+            username, password, lease_id, ttl = await vault.get_dynamic_db_credentials()
+            
+            # Test the connection
+            connection_test = await vault.test_mongodb_connection(username, password)
+            
+            credential = Credential(
+                service_name=service_name,
+                service_type=service_type,
+                username=username,
+                password=password,
+                status=CredentialStatus.ACTIVE,
+                expires_at=datetime.now(timezone.utc).replace(microsecond=0) + timedelta(seconds=ttl),
+                ttl_seconds=ttl,
+                vault_lease_id=lease_id,
+                source="vault" if connection_test else "vault-unverified"
+            )
+            
+            logger.info(f"🔐 Created Vault credential for {service_name}: {username} (Lease: {lease_id})")
+            
+        except Exception as e:
+            logger.error(f"Failed to create Vault credential for {service_name}: {e}")
+            # Fall back to generated credentials
+            username = generate_username(service_type)
+            password = generate_password()
+            
+            credential = Credential(
+                service_name=service_name,
+                service_type=service_type,
+                username=username,
+                password=password,
+                status=CredentialStatus.ACTIVE,
+                expires_at=datetime.now(timezone.utc).replace(microsecond=0) + timedelta(seconds=10),
+                ttl_seconds=10,
+                source="fallback"
+            )
+    else:
+        # For non-database services, use generated credentials
+        username = generate_username(service_type)
+        password = generate_password()
+        
+        credential = Credential(
+            service_name=service_name,
+            service_type=service_type,
+            username=username,
+            password=password,
+            status=CredentialStatus.ACTIVE,
+            expires_at=datetime.now(timezone.utc).replace(microsecond=0) + timedelta(seconds=10),
+            ttl_seconds=10,
+            source="generated"
+        )
     
     # Store in database
     await db.credentials.insert_one(credential.dict())
