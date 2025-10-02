@@ -274,7 +274,7 @@ function App() {
                         </Button>
                       </div>
                       <p className="font-mono text-sm bg-slate-100 p-2 rounded border break-all" data-testid={`${serviceName}-password`}>
-                        {showPasswords[serviceName] ? cred.password : '••••••••••••••••'}
+                        {showPasswords[serviceName] ? '••••••••••••••••' : cred.password}
                       </p>
                     </div>
                   </div>
