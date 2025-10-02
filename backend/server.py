@@ -123,7 +123,7 @@ async def create_credential(service_name: str, service_type: ServiceType) -> Cre
         password=password,
         status=CredentialStatus.ACTIVE,
         expires_at=datetime.now(timezone.utc).replace(microsecond=0) + 
-                   datetime.timedelta(seconds=10)
+                   timedelta(seconds=10)
     )
     
     # Store in database
