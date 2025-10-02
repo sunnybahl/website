@@ -257,7 +257,29 @@ function App() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       {getServiceIcon(cred.service_type)}
-                      <CardTitle className="text-lg">{serviceName}</CardTitle>
+                      <div className="flex flex-col">
+                        <CardTitle className="text-lg">{serviceName}</CardTitle>
+                        {cred.source && (
+                          <span className="text-xs text-slate-500 flex items-center gap-1">
+                            {cred.source === 'vault' ? (
+                              <>
+                                <Shield className="w-3 h-3 text-emerald-600" />
+                                Vault Dynamic
+                              </>
+                            ) : cred.source === 'generated' ? (
+                              <>
+                                <Key className="w-3 h-3 text-blue-600" />
+                                Generated
+                              </>
+                            ) : (
+                              <>
+                                <Activity className="w-3 h-3 text-amber-600" />
+                                {cred.source}
+                              </>
+                            )}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <Badge 
                       className={`${getStatusColor(cred.status)} text-white border-0`}
