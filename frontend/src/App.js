@@ -268,8 +268,8 @@ function App() {
                           data-testid={`${serviceName}-password-toggle`}
                         >
                           {showPasswords[serviceName] ? 
-                            <EyeOff className="w-3 h-3" /> : 
-                            <Eye className="w-3 h-3" />
+                            <Eye className="w-3 h-3" /> : 
+                            <EyeOff className="w-3 h-3" />
                           }
                         </Button>
                       </div>
