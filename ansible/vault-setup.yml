@@ -1,0 +1,257 @@
+---
+- name: Configure HashiCorp Vault for Dynamic Secrets
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    vault_addr: "{{ ansible_env.VAULT_ADDR | default('http://vault:8200') }}"
+    vault_token: "{{ ansible_env.VAULT_TOKEN | default('myroot') }}"
+    
+  tasks:
+    - name: Wait for Vault to be ready
+      uri:
+        url: "{{ vault_addr }}/v1/sys/health"
+        method: GET
+        status_code: [200, 429, 501, 503]
+      register: vault_health
+      until: vault_health.status in [200, 429]
+      retries: 30
+      delay: 10
+
+    - name: Check Vault status
+      uri:
+        url: "{{ vault_addr }}/v1/sys/seal-status"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_token }}"
+      register: seal_status
+
+    - name: Display Vault status
+      debug:
+        msg: "Vault is {{ 'sealed' if seal_status.json.sealed else 'unsealed' }}"
+
+    - name: Enable database secrets engine
+      uri:
+        url: "{{ vault_addr }}/v1/sys/mounts/database"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_token }}"
+        body_format: json
+        body:
+          type: "database"
+          description: "Database secrets engine for dynamic credentials"
+        status_code: [200, 204, 400]  # 400 if already exists
+      register: db_engine
+
+    - name: Configure MongoDB database connection
+      uri:
+        url: "{{ vault_addr }}/v1/database/config/mongodb-credentials"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_token }}"
+        body_format: json
+        body:
+          plugin_name: "mongodb-database-plugin"
+          connection_url: "mongodb://{{username}}:{{password}}@mongodb:27017/admin?ssl=false"
+          allowed_roles: ["mongodb-role"]
+          username: "admin"
+          password: "password123"
+        status_code: [200, 204]
+
+    - name: Create MongoDB dynamic role
+      uri:
+        url: "{{ vault_addr }}/v1/database/roles/mongodb-role"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_token }}"
+        body_format: json
+        body:
+          db_name: "mongodb-credentials"
+          creation_statements: >
+            {
+              "db": "credentials_db",
+              "roles": [
+                {
+                  "role": "readWrite"
+                }
+              ]
+            }
+          default_ttl: "10s"
+          max_ttl: "30s"
+        status_code: [200, 204]
+
+    - name: Enable KV secrets engine for application secrets
+      uri:
+        url: "{{ vault_addr }}/v1/sys/mounts/secret"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_token }}"
+        body_format: json
+        body:
+          type: "kv"
+          options:
+            version: "2"
+          description: "Application secrets storage"
+        status_code: [200, 204, 400]
+
+    - name: Store application configuration secrets
+      uri:
+        url: "{{ vault_addr }}/v1/secret/data/app/config"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_token }}"
+        body_format: json
+        body:
+          data:
+            jwt_secret: "super-secret-jwt-key-for-auth"
+            api_key: "app-api-key-12345"
+            encryption_key: "aes-256-encryption-key"
+        status_code: [200, 204]
+
+    - name: Create policy for application
+      uri:
+        url: "{{ vault_addr }}/v1/sys/policies/acl/app-policy"
+        method: PUT
+        headers:
+          X-Vault-Token: "{{ vault_token }}"
+        body_format: json
+        body:
+          policy: |
+            # Allow reading database credentials
+            path "database/creds/mongodb-role" {
+              capabilities = ["read"]
+            }
+            
+            # Allow reading application secrets
+            path "secret/data/app/*" {
+              capabilities = ["read"]
+            }
+            
+            # Allow listing secrets
+            path "secret/metadata/app/*" {
+              capabilities = ["list", "read"]
+            }
+        status_code: [200, 204]
+
+    - name: Enable AppRole auth method
+      uri:
+        url: "{{ vault_addr }}/v1/sys/auth/approle"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_token }}"
+        body_format: json
+        body:
+          type: "approle"
+          description: "AppRole auth for applications"
+        status_code: [200, 204, 400]
+
+    - name: Create AppRole for application
+      uri:
+        url: "{{ vault_addr }}/v1/auth/approle/role/credentials-app"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_token }}"
+        body_format: json
+        body:
+          token_policies: ["app-policy"]
+          token_ttl: "1h"
+          token_max_ttl: "4h"
+          bind_secret_id: true
+        status_code: [200, 204]
+
+    - name: Get AppRole Role ID
+      uri:
+        url: "{{ vault_addr }}/v1/auth/approle/role/credentials-app/role-id"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_token }}"
+      register: role_id_response
+
+    - name: Generate AppRole Secret ID
+      uri:
+        url: "{{ vault_addr }}/v1/auth/approle/role/credentials-app/secret-id"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_token }}"
+        body_format: json
+        body: {}
+      register: secret_id_response
+
+    - name: Display AppRole credentials
+      debug:
+        msg: |
+          =================================
+          🔐 VAULT CONFIGURATION COMPLETE
+          =================================
+          
+          Vault URL: {{ vault_addr }}
+          Root Token: {{ vault_token }}
+          
+          AppRole Authentication:
+          - Role ID: {{ role_id_response.json.data.role_id }}
+          - Secret ID: {{ secret_id_response.json.data.secret_id }}
+          
+          Available Endpoints:
+          - Database Creds: {{ vault_addr }}/v1/database/creds/mongodb-role
+          - App Secrets: {{ vault_addr }}/v1/secret/data/app/config
+          
+          Test Commands:
+          curl -X GET {{ vault_addr }}/v1/database/creds/mongodb-role \
+            -H "X-Vault-Token: {{ vault_token }}"
+          
+          =================================
+
+    - name: Save credentials to file
+      copy:
+        content: |
+          # Vault Configuration
+          VAULT_ADDR={{ vault_addr }}
+          VAULT_TOKEN={{ vault_token }}
+          VAULT_ROLE_ID={{ role_id_response.json.data.role_id }}
+          VAULT_SECRET_ID={{ secret_id_response.json.data.secret_id }}
+          
+          # Test dynamic credentials
+          # curl -X GET {{ vault_addr }}/v1/database/creds/mongodb-role -H "X-Vault-Token: {{ vault_token }}"
+        dest: /ansible/vault-credentials.env
+        mode: '0644'
+
+    - name: Create continuous credential rotation script
+      copy:
+        content: |
+          #!/bin/bash
+          echo "🔄 Starting continuous Vault credential monitoring..."
+          
+          while true; do
+            echo "\n$(date): Requesting new database credentials from Vault..."
+            
+            # Get new database credentials
+            CREDS=$(curl -s -X GET {{ vault_addr }}/v1/database/creds/mongodb-role \
+              -H "X-Vault-Token: {{ vault_token }}")
+            
+            if echo "$CREDS" | jq -e '.data' > /dev/null 2>&1; then
+              USERNAME=$(echo "$CREDS" | jq -r '.data.username')
+              PASSWORD=$(echo "$CREDS" | jq -r '.data.password')
+              LEASE_ID=$(echo "$CREDS" | jq -r '.lease_id')
+              TTL=$(echo "$CREDS" | jq -r '.lease_duration')
+              
+              echo "✅ New credentials generated:"
+              echo "   Username: $USERNAME"
+              echo "   Password: $PASSWORD"
+              echo "   Lease ID: $LEASE_ID"
+              echo "   TTL: ${TTL}s"
+              
+              # Test MongoDB connection
+              if mongosh "mongodb://$USERNAME:$PASSWORD@mongodb:27017/credentials_db" --eval "db.runCommand('ping')" > /dev/null 2>&1; then
+                echo "✅ MongoDB connection successful"
+              else
+                echo "❌ MongoDB connection failed"
+              fi
+            else
+              echo "❌ Failed to get credentials from Vault"
+            fi
+            
+            echo "⏰ Waiting 15 seconds before next rotation..."
+            sleep 15
+          done
+        dest: /ansible/monitor-rotation.sh
+        mode: '0755'
