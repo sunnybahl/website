@@ -194,6 +194,13 @@ function App() {
           </div>
         </div>
 
+        {/* Demo Notice */}
+        <Alert className="bg-amber-50 border-amber-200">
+          <AlertDescription className="text-amber-800">
+            🔍 <strong>LIVE DEMO:</strong> Actual passwords are displayed in real-time. Watch them change every 10 seconds during credential rotation!
+          </AlertDescription>
+        </Alert>
+
         {/* Connection Alert */}
         {connectionStatus !== 'connected' && (
           <Alert>
