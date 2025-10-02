@@ -18,6 +18,7 @@ function App() {
   const [connectionStatus, setConnectionStatus] = useState('disconnected');
   const [showPasswords, setShowPasswords] = useState({});
   const [countdown, setCountdown] = useState({});
+  const [vaultStatus, setVaultStatus] = useState({ status: 'unknown', health: {} });
 
   // WebSocket connection
   const connectWebSocket = useCallback(() => {
