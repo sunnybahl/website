@@ -128,13 +128,16 @@ function App() {
   useEffect(() => {
     const ws = connectWebSocket();
     fetchLogs();
+    fetchCredentials(); // Initial fetch
     
-    // Fetch logs every 5 seconds
+    // Fetch data every 5 seconds as fallback
     const logsInterval = setInterval(fetchLogs, 5000);
+    const credentialsInterval = setInterval(fetchCredentials, 5000);
 
     return () => {
       ws.close();
       clearInterval(logsInterval);
+      clearInterval(credentialsInterval);
     };
   }, [connectWebSocket]);
 
