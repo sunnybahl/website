@@ -259,6 +259,10 @@ async def get_current_credentials():
 @api_router.get("/logs")
 async def get_recent_logs(limit: int = 50):
     logs = await db.credential_logs.find().sort("timestamp", -1).limit(limit).to_list(limit)
+    # Convert ObjectId to string for JSON serialization
+    for log in logs:
+        if "_id" in log:
+            log["_id"] = str(log["_id"])
     return {"logs": logs}
 
 @api_router.get("/stats")
