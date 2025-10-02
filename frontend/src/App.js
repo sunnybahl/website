@@ -177,6 +177,13 @@ function App() {
           </Alert>
         )}
 
+        {/* Debug Info */}
+        {Object.keys(credentials).length === 0 && (
+          <div className="text-center text-gray-500 mb-4">
+            Loading credentials... (WebSocket: {connectionStatus})
+          </div>
+        )}
+        
         {/* Credentials Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {Object.entries(credentials).map(([serviceName, cred]) => {
