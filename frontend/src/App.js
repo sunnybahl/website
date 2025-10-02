@@ -198,15 +198,27 @@ function App() {
             <p className="text-slate-600">Real-time credential rotation with 10-second TTL</p>
           </div>
           <div className="flex items-center gap-2">
-            <Badge 
-              variant={connectionStatus === 'connected' ? 'default' : 'destructive'}
-              className="px-3 py-1"
-            >
-              <div className={`w-2 h-2 rounded-full mr-2 ${
-                connectionStatus === 'connected' ? 'bg-emerald-400' : 'bg-red-400'
-              }`} />
-              {connectionStatus === 'connected' ? 'Connected' : 'Disconnected'}
-            </Badge>
+            <div className="flex items-center gap-3">
+              <Badge 
+                variant={connectionStatus === 'connected' ? 'default' : 'destructive'}
+                className="px-3 py-1"
+              >
+                <div className={`w-2 h-2 rounded-full mr-2 ${
+                  connectionStatus === 'connected' ? 'bg-emerald-400' : 'bg-red-400'
+                }`} />
+                WebSocket: {connectionStatus === 'connected' ? 'Connected' : 'Disconnected'}
+              </Badge>
+              
+              <Badge 
+                variant={vaultStatus.status === 'connected' ? 'default' : 
+                        vaultStatus.status === 'sealed' ? 'secondary' : 'destructive'}
+                className="px-3 py-1"
+              >
+                <Shield className="w-3 h-3 mr-2" />
+                Vault: {vaultStatus.status === 'connected' ? 'Active' : 
+                       vaultStatus.status === 'sealed' ? 'Sealed' : 'Disconnected'}
+              </Badge>
+            </div>
           </div>
         </div>
 
