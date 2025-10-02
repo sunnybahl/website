@@ -142,15 +142,18 @@ function App() {
     const ws = connectWebSocket();
     fetchLogs();
     fetchCredentials(); // Initial fetch
+    fetchVaultStatus(); // Initial Vault status
     
     // Fetch data every 5 seconds as fallback
     const logsInterval = setInterval(fetchLogs, 5000);
     const credentialsInterval = setInterval(fetchCredentials, 5000);
+    const vaultInterval = setInterval(fetchVaultStatus, 10000);
 
     return () => {
       ws.close();
       clearInterval(logsInterval);
       clearInterval(credentialsInterval);
+      clearInterval(vaultInterval);
     };
   }, [connectWebSocket]);
 
