@@ -90,6 +90,18 @@ function App() {
     }
   };
 
+  // Fetch Vault status
+  const fetchVaultStatus = async () => {
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/vault/status`);
+      const data = await response.json();
+      setVaultStatus(data);
+    } catch (error) {
+      console.error('Error fetching Vault status:', error);
+      setVaultStatus({ status: 'error', health: { error: error.message } });
+    }
+  };
+
   // Fetch logs
   const fetchLogs = async () => {
     try {
