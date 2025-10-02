@@ -74,6 +74,8 @@ class Credential(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     expires_at: datetime
     ttl_seconds: int = 10
+    vault_lease_id: Optional[str] = None
+    source: str = "vault"  # "vault" or "fallback"
 
 class CredentialLog(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
