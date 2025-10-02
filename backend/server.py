@@ -14,6 +14,7 @@ from datetime import datetime, timezone, timedelta
 import secrets
 import string
 from enum import Enum
+from vault_client import get_vault_client, cleanup_vault_client
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
