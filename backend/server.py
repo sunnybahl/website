@@ -336,6 +336,56 @@ async def get_recent_logs(limit: int = 50):
 async def get_service_stats():
     return {"stats": {k: v.dict() for k, v in service_stats.items()}}
 
+@api_router.get("/vault/status")
+async def get_vault_status():
+    """Get Vault health and statistics"""
+    try:
+        vault = await get_vault_client()
+        health = await vault.get_vault_health()
+        stats = vault.get_credential_stats()
+        
+        return {
+            "vault_health": health,
+            "credential_stats": stats,
+            "status": "connected" if not health.get("sealed") else "sealed"
+        }
+    except Exception as e:
+        logger.error(f"Failed to get Vault status: {e}")
+        return {
+            "vault_health": {"error": str(e)},
+            "credential_stats": {},
+            "status": "disconnected"
+        }
+
+@api_router.post("/vault/test-credentials")
+async def test_vault_credentials():
+    """Test getting new credentials from Vault"""
+    try:
+        vault = await get_vault_client()
+        username, password, lease_id, ttl = await vault.get_dynamic_db_credentials()
+        
+        # Test MongoDB connection
+        connection_test = await vault.test_mongodb_connection(username, password)
+        
+        return {
+            "success": True,
+            "credentials": {
+                "username": username,
+                "password": password[:4] + "***",  # Masked for security
+                "lease_id": lease_id,
+                "ttl": ttl
+            },
+            "connection_test": connection_test,
+            "message": "Successfully generated and tested Vault credentials"
+        }
+    except Exception as e:
+        logger.error(f"Vault credential test failed: {e}")
+        return {
+            "success": False,
+            "error": str(e),
+            "message": "Failed to generate or test Vault credentials"
+        }
+
 # Include the router in the main app
 app.include_router(api_router)
 
