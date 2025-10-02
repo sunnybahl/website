@@ -66,6 +66,29 @@ function App() {
     return ws;
   }, []);
 
+  // Fetch credentials via API as fallback
+  const fetchCredentials = async () => {
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/credentials`);
+      const data = await response.json();
+      console.log('Fetched credentials via API:', data.credentials);
+      setCredentials(data.credentials || {});
+      setStats(data.stats || {});
+      
+      // Initialize countdown for each service
+      const newCountdown = {};
+      Object.entries(data.credentials || {}).forEach(([service, cred]) => {
+        const expiresAt = new Date(cred.expires_at);
+        const now = new Date();
+        const remaining = Math.max(0, Math.floor((expiresAt - now) / 1000));
+        newCountdown[service] = remaining;
+      });
+      setCountdown(newCountdown);
+    } catch (error) {
+      console.error('Error fetching credentials:', error);
+    }
+  };
+
   // Fetch logs
   const fetchLogs = async () => {
     try {
