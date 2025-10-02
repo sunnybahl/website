@@ -231,17 +231,25 @@ async def rotate_credentials():
 async def websocket_endpoint(websocket: WebSocket):
     await manager.connect(websocket)
     try:
+        # Wait a moment for credentials to be initialized
+        await asyncio.sleep(1)
+        
         # Send initial data
-        await websocket.send_text(json.dumps({
+        initial_data = {
             "type": "initial_data",
             "credentials": {k: v.dict() for k, v in current_credentials.items()},
             "stats": {k: v.dict() for k, v in service_stats.items()}
-        }))
+        }
+        logger.info(f"Sending initial WebSocket data with {len(current_credentials)} credentials")
+        await websocket.send_text(json.dumps(initial_data))
         
         while True:
             # Keep connection alive
             await websocket.receive_text()
     except WebSocketDisconnect:
+        manager.disconnect(websocket)
+    except Exception as e:
+        logger.error(f"WebSocket error: {e}")
         manager.disconnect(websocket)
 
 # API Routes
