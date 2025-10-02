@@ -259,7 +259,7 @@ function App() {
                     </div>
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <label className="text-xs text-slate-500 uppercase tracking-wide">Password</label>
+                        <label className="text-xs text-slate-500 uppercase tracking-wide">Password (Live)</label>
                         <Button
                           variant="ghost"
                           size="sm"
