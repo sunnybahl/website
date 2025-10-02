@@ -30,9 +30,12 @@ function App() {
     };
 
     ws.onmessage = (event) => {
+      console.log('WebSocket message received:', event.data);
       const data = JSON.parse(event.data);
       
       if (data.type === 'initial_data' || data.type === 'credentials_update') {
+        console.log('Credentials data:', data.credentials);
+        console.log('Stats data:', data.stats);
         setCredentials(data.credentials || {});
         setStats(data.stats || {});
         
