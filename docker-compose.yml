@@ -1,0 +1,135 @@
+version: '3.8'
+
+services:
+  # HashiCorp Vault
+  vault:
+    image: vault:1.15.2
+    container_name: credentials-vault
+    restart: unless-stopped
+    ports:
+      - "8200:8200"
+    environment:
+      - VAULT_DEV_ROOT_TOKEN_ID=myroot
+      - VAULT_DEV_LISTEN_ADDRESS=0.0.0.0:8200
+      - VAULT_API_ADDR=http://127.0.0.1:8200
+      - VAULT_ADDRESS=http://127.0.0.1:8200
+    cap_add:
+      - IPC_LOCK
+    volumes:
+      - vault-data:/vault/data
+      - ./vault-config:/vault/config
+    command: vault server -dev -dev-root-token-id=myroot
+    networks:
+      - credentials-network
+    healthcheck:
+      test: ["CMD", "vault", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # MongoDB
+  mongodb:
+    image: mongo:7.0
+    container_name: credentials-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=admin
+      - MONGO_INITDB_ROOT_PASSWORD=password123
+      - MONGO_INITDB_DATABASE=credentials_db
+    volumes:
+      - mongodb-data:/data/db
+      - ./mongodb-init:/docker-entrypoint-initdb.d
+    networks:
+      - credentials-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: credentials-backend
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    environment:
+      - MONGO_URL=mongodb://admin:password123@mongodb:27017/credentials_db?authSource=admin
+      - VAULT_URL=http://vault:8200
+      - VAULT_TOKEN=myroot
+      - DB_NAME=credentials_db
+      - CORS_ORIGINS=http://localhost:3000
+      - ROTATION_INTERVAL=10
+    depends_on:
+      vault:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    networks:
+      - credentials-network
+    volumes:
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/api/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Frontend React App
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: credentials-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_BACKEND_URL=http://localhost:8001
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - credentials-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Vault Configurator (Ansible)
+  vault-configurator:
+    build:
+      context: ./ansible
+      dockerfile: Dockerfile
+    container_name: vault-configurator
+    depends_on:
+      vault:
+        condition: service_healthy
+    environment:
+      - VAULT_ADDR=http://vault:8200
+      - VAULT_TOKEN=myroot
+    volumes:
+      - ./ansible:/ansible
+    networks:
+      - credentials-network
+    command: >
+      sh -c "
+        sleep 30 &&
+        ansible-playbook -i inventory/hosts vault-setup.yml
+      "
+
+volumes:
+  vault-data:
+    driver: local
+  mongodb-data:
+    driver: local
+
+networks:
+  credentials-network:
+    driver: bridge
